@@ -1,0 +1,307 @@
+// Prisma schema for Slack Channel Agent
+// Requires PostgreSQL with pgvector extension
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector]
+}
+
+// ============================================
+// CHANNEL CONFIGURATION
+// ============================================
+
+model Channel {
+  id              String   @id @default(cuid())
+  slackChannelId  String   @unique @map("slack_channel_id")
+  name            String
+  isPrivate       Boolean  @default(false) @map("is_private")
+  mode            AgentMode @default(NORMAL)
+  promptVersion   Int      @default(1) @map("prompt_version")
+  timezone        String   @default("America/New_York")
+  dailySummaryTime String  @default("09:00") @map("daily_summary_time") // HH:MM format
+
+  // Client/Project info
+  clientName      String?  @map("client_name")
+  clientIndustry  String?  @map("client_industry")
+  primaryGoal     String?  @map("primary_goal")
+  kpis            String[] @default([])
+
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  messages        Message[]
+  memories        Memory[]
+  promptConfigs   PromptConfig[]
+  tasks           Task[]
+  documents       Document[]
+  summaries       Summary[]
+
+  @@map("channels")
+}
+
+enum AgentMode {
+  QUIET      // Only respond when mentioned
+  NORMAL     // Respond when mentioned + daily summaries
+  PROACTIVE  // Active suggestions + detect opportunities
+}
+
+// ============================================
+// MESSAGE STORAGE
+// ============================================
+
+model Message {
+  id            String   @id @default(cuid())
+  channelId     String   @map("channel_id")
+  slackTs       String   @map("slack_ts")
+  threadTs      String?  @map("thread_ts")
+  userId        String   @map("user_id")
+  userName      String?  @map("user_name")
+  text          String
+  rawJson       Json?    @map("raw_json")
+
+  // Classification
+  isHighSignal  Boolean  @default(false) @map("is_high_signal")
+  signalType    SignalType? @map("signal_type")
+
+  // Processing state
+  processed     Boolean  @default(false)
+  summarized    Boolean  @default(false)
+
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  // Relations
+  channel       Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, slackTs])
+  @@index([channelId, createdAt])
+  @@index([channelId, isHighSignal])
+  @@map("messages")
+}
+
+enum SignalType {
+  DECISION
+  TASK
+  SOP
+  LINK
+  FILE
+  QUESTION
+  INSIGHT
+  BLOCKER
+  WIN
+}
+
+// ============================================
+// MEMORY SYSTEM (LONG-TERM KNOWLEDGE)
+// ============================================
+
+model Memory {
+  id            String     @id @default(cuid())
+  channelId     String     @map("channel_id")
+  type          MemoryType
+  title         String
+  content       String
+  sourceTs      String?    @map("source_ts") // Original Slack message timestamp
+  sourceUrl     String?    @map("source_url") // Link to source if applicable
+
+  // Vector embedding for semantic search
+  embedding     Unsupported("vector(1536)")?
+
+  // Metadata
+  importance    Int        @default(5) // 1-10 scale
+  tags          String[]   @default([])
+
+  // Lifecycle
+  isActive      Boolean    @default(true) @map("is_active")
+  expiresAt     DateTime?  @map("expires_at")
+
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+
+  // Relations
+  channel       Channel    @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, type])
+  @@index([channelId, isActive])
+  @@map("memories")
+}
+
+enum MemoryType {
+  CLIENT_PROFILE
+  DECISION
+  SOP
+  SUMMARY_DAILY
+  SUMMARY_WEEKLY
+  INSIGHT
+  DOCUMENT
+  LINK
+  CONTACT
+  KPI
+  GOAL
+  BLOCKER
+  WIN
+}
+
+// ============================================
+// PROMPT CONFIGURATION (VERSIONED)
+// ============================================
+
+model PromptConfig {
+  id              String   @id @default(cuid())
+  channelId       String   @map("channel_id")
+  version         Int
+  systemPrompt    String   @map("system_prompt") @db.Text
+  behaviorRules   Json     @map("behavior_rules") // JSON object with rules
+  tone            String   @default("professional")
+
+  // Self-improvement tracking
+  performanceScore Float?  @map("performance_score")
+  improvementNotes String? @map("improvement_notes") @db.Text
+
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  // Relations
+  channel         Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, version])
+  @@index([channelId, isActive])
+  @@map("prompt_configs")
+}
+
+// ============================================
+// TASK TRACKING
+// ============================================
+
+model Task {
+  id            String     @id @default(cuid())
+  channelId     String     @map("channel_id")
+  title         String
+  details       String?    @db.Text
+  status        TaskStatus @default(OPEN)
+  priority      Int        @default(5) // 1-10
+  dueDate       DateTime?  @map("due_date")
+  ownerUserId   String?    @map("owner_user_id")
+  ownerName     String?    @map("owner_name")
+  sourceTs      String?    @map("source_ts")
+
+  completedAt   DateTime?  @map("completed_at")
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+
+  // Relations
+  channel       Channel    @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, status])
+  @@index([channelId, dueDate])
+  @@map("tasks")
+}
+
+enum TaskStatus {
+  OPEN
+  IN_PROGRESS
+  BLOCKED
+  COMPLETED
+  CANCELLED
+}
+
+// ============================================
+// DOCUMENT INGESTION (Google Drive, etc.)
+// ============================================
+
+model Document {
+  id            String       @id @default(cuid())
+  channelId     String       @map("channel_id")
+  source        DocSource
+  externalId    String       @map("external_id") // Google Drive file ID, etc.
+  name          String
+  mimeType      String       @map("mime_type")
+  url           String?
+
+  // Content extraction
+  extractedText String?      @map("extracted_text") @db.Text
+  summary       String?      @db.Text
+  embedding     Unsupported("vector(1536)")?
+
+  // Sync state
+  lastSyncedAt  DateTime?    @map("last_synced_at")
+  checksum      String?      // For change detection
+
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  // Relations
+  channel       Channel      @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, source, externalId])
+  @@index([channelId])
+  @@map("documents")
+}
+
+enum DocSource {
+  GOOGLE_DRIVE
+  SLACK_FILE
+  NOTION
+  URL
+}
+
+// ============================================
+// SUMMARY ARCHIVE
+// ============================================
+
+model Summary {
+  id            String      @id @default(cuid())
+  channelId     String      @map("channel_id")
+  type          SummaryType
+  period        String      // "2024-01-15" for daily, "2024-W03" for weekly
+
+  // Summary content
+  content       Json        // Structured summary data
+  messageCount  Int         @map("message_count")
+
+  // Key extractions
+  decisions     String[]    @default([])
+  actionItems   String[]    @default([]) @map("action_items")
+  blockers      String[]    @default([])
+  wins          String[]    @default([])
+
+  postedToSlack Boolean     @default(false) @map("posted_to_slack")
+  slackTs       String?     @map("slack_ts")
+
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  // Relations
+  channel       Channel     @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, type, period])
+  @@index([channelId, type])
+  @@map("summaries")
+}
+
+enum SummaryType {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+// ============================================
+// AUDIT LOG
+// ============================================
+
+model AuditLog {
+  id            String   @id @default(cuid())
+  channelId     String?  @map("channel_id")
+  action        String
+  actor         String   // "system", "agent", or user_id
+  details       Json?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([channelId, createdAt])
+  @@map("audit_logs")
+}

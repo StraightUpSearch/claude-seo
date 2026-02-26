@@ -1,0 +1,60 @@
+{
+  "name": "slack-channel-agent",
+  "version": "1.0.0",
+  "description": "Autonomous Claude-powered AI agent per Slack channel for SEO agencies",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsx watch src/index.ts",
+    "db:migrate": "prisma migrate deploy",
+    "db:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "db:studio": "prisma studio",
+    "db:seed": "tsx prisma/seed.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint src --ext .ts",
+    "lint:fix": "eslint src --ext .ts --fix",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.30.0",
+    "@google-cloud/storage": "^7.7.0",
+    "@prisma/client": "^5.10.0",
+    "@slack/bolt": "^3.17.0",
+    "@slack/web-api": "^7.0.0",
+    "bullmq": "^5.4.0",
+    "date-fns": "^3.3.0",
+    "dotenv": "^16.4.0",
+    "googleapis": "^140.0.0",
+    "ioredis": "^5.3.0",
+    "node-cron": "^3.0.3",
+    "openai": "^4.28.0",
+    "pdf-parse": "^1.1.1",
+    "pg": "^8.11.0",
+    "pgvector": "^0.1.8",
+    "pino": "^8.19.0",
+    "pino-pretty": "^10.3.0",
+    "uuid": "^9.0.1",
+    "zod": "^3.22.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/node-cron": "^3.0.11",
+    "@types/pdf-parse": "^1.1.4",
+    "@types/pg": "^8.11.0",
+    "@types/uuid": "^9.0.8",
+    "@typescript-eslint/eslint-plugin": "^7.0.0",
+    "@typescript-eslint/parser": "^7.0.0",
+    "eslint": "^8.56.0",
+    "prisma": "^5.10.0",
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.0",
+    "vitest": "^1.3.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
