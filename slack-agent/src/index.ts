@@ -1,12 +1,35 @@
 import { App, LogLevel } from '@slack/bolt';
 import { WebClient } from '@slack/web-api';
+import http from 'http';
 import { config } from './config.js';
 import { logger } from './utils/logger.js';
-import { connectDatabase, disconnectDatabase } from './utils/db.js';
+import { connectDatabase, disconnectDatabase, prisma } from './utils/db.js';
 import { registerEventHandlers } from './slack/events.js';
 import { registerSlashCommands } from './slack/commands.js';
 import { initializeScheduler } from './jobs/scheduler.js';
 import { initializeGoogleDrive } from './integrations/google-drive.js';
+
+// Health check server for Render/Fly
+function startHealthServer(port: number): void {
+  const server = http.createServer(async (req, res) => {
+    if (req.url === '/health' || req.url === '/') {
+      try {
+        await prisma.$queryRaw`SELECT 1`;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'healthy', timestamp: new Date().toISOString() }));
+      } catch {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'unhealthy', error: 'database' }));
+      }
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  server.listen(port, () => {
+    logger.info({ port }, 'Health check server listening');
+  });
+}
 
 async function main(): Promise<void> {
   logger.info('Starting Slack Channel Agent...');
@@ -44,11 +67,14 @@ async function main(): Promise<void> {
     await initializeGoogleDrive();
   }
 
-  // Start the app
-  const port = config.app.port;
-  await app.start(port);
+  // Start health check server (Render/Fly need this)
+  const healthPort = config.app.port;
+  startHealthServer(healthPort);
 
-  logger.info({ port }, 'Slack Channel Agent is running!');
+  // Start the Slack app (Socket Mode uses its own connection, not HTTP)
+  await app.start();
+
+  logger.info({ healthPort }, 'Slack Channel Agent is running!');
   logger.info('Bot is ready. Add it to channels to start tracking.');
 
   // Graceful shutdown

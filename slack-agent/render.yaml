@@ -1,0 +1,46 @@
+# Render Blueprint - One-click deploy
+# https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: slack-channel-agent
+    runtime: node
+    plan: free  # Change to "starter" ($7/mo) for production
+    rootDir: slack-agent
+    buildCommand: npm install && npx prisma generate && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: LOG_LEVEL
+        value: info
+      - key: TZ
+        value: America/New_York
+      - key: ENABLE_GOOGLE_DRIVE
+        value: false
+      - key: ENABLE_PROACTIVE_MESSAGES
+        value: false
+      - key: ENABLE_WEEKLY_RETRO
+        value: false
+      # Secrets - set these manually in Render dashboard
+      - key: SLACK_BOT_TOKEN
+        sync: false
+      - key: SLACK_SIGNING_SECRET
+        sync: false
+      - key: SLACK_APP_TOKEN
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: slack-agent-db
+          property: connectionString
+
+databases:
+  - name: slack-agent-db
+    plan: free  # Change to "starter" ($7/mo) for production
+    databaseName: slack_agent
+    postgresMajorVersion: 16
