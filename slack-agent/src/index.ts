@@ -8,6 +8,7 @@ import { registerEventHandlers } from './slack/events.js';
 import { registerSlashCommands } from './slack/commands.js';
 import { initializeScheduler } from './jobs/scheduler.js';
 import { initializeGoogleDrive } from './integrations/google-drive.js';
+import { initializeGoogleCalendar } from './integrations/google-calendar.js';
 
 // Health check server for Render/Fly
 function startHealthServer(port: number): void {
@@ -65,6 +66,11 @@ async function main(): Promise<void> {
   // Initialize Google Drive if enabled
   if (config.features.enableGoogleDrive) {
     await initializeGoogleDrive();
+  }
+
+  // Initialize Google Calendar if enabled
+  if (config.features.enableGoogleCalendar) {
+    await initializeGoogleCalendar();
   }
 
   // Start health check server (Render/Fly need this)

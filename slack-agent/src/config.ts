@@ -43,6 +43,14 @@ const configSchema = z.object({
     credentialsBase64: z.string().optional(),
   }),
 
+  // Google Calendar
+  googleCalendar: z.object({
+    enabled: z.boolean().default(false),
+    credentialsPath: z.string().optional(),
+    credentialsBase64: z.string().optional(),
+    calendarId: z.string().default('primary'),
+  }),
+
   // Application
   app: z.object({
     nodeEnv: z.enum(['development', 'production', 'test']).default('development'),
@@ -60,8 +68,10 @@ const configSchema = z.object({
   // Features
   features: z.object({
     enableGoogleDrive: z.boolean().default(false),
+    enableGoogleCalendar: z.boolean().default(false),
     enableProactiveMessages: z.boolean().default(true),
     enableWeeklyRetro: z.boolean().default(true),
+    enableCalendarNotifications: z.boolean().default(true),
   }),
 });
 
@@ -96,6 +106,12 @@ function loadConfig(): Config {
       credentialsPath: process.env.GOOGLE_APPLICATION_CREDENTIALS,
       credentialsBase64: process.env.GOOGLE_CREDENTIALS_BASE64,
     },
+    googleCalendar: {
+      enabled: process.env.ENABLE_GOOGLE_CALENDAR === 'true',
+      credentialsPath: process.env.GOOGLE_APPLICATION_CREDENTIALS,
+      credentialsBase64: process.env.GOOGLE_CREDENTIALS_BASE64,
+      calendarId: process.env.GOOGLE_CALENDAR_ID || 'primary',
+    },
     app: {
       nodeEnv: process.env.NODE_ENV || 'development',
       logLevel: process.env.LOG_LEVEL || 'info',
@@ -108,8 +124,10 @@ function loadConfig(): Config {
     },
     features: {
       enableGoogleDrive: process.env.ENABLE_GOOGLE_DRIVE === 'true',
+      enableGoogleCalendar: process.env.ENABLE_GOOGLE_CALENDAR === 'true',
       enableProactiveMessages: process.env.ENABLE_PROACTIVE_MESSAGES !== 'false',
       enableWeeklyRetro: process.env.ENABLE_WEEKLY_RETRO !== 'false',
+      enableCalendarNotifications: process.env.ENABLE_CALENDAR_NOTIFICATIONS !== 'false',
     },
   };
 

@@ -10,7 +10,14 @@ import {
   formatWeeklyRetroForSlack,
 } from '../memory/summarize.js';
 import { checkForProactiveInsight } from '../agent/respond.js';
-import { format } from 'date-fns';
+import {
+  getUpcomingEvents,
+  matchEventsToChannels,
+  formatEventNotification,
+  formatDailyCalendarDigest,
+  getTodaysEventsForChannel,
+} from '../integrations/google-calendar.js';
+import { format, isToday, isTomorrow, addHours, isBefore } from 'date-fns';
 
 const log = createChildLogger({ module: 'scheduler' });
 
@@ -47,6 +54,24 @@ export function initializeScheduler(client: WebClient): void {
     cron.schedule('0 */4 * * *', async () => {
       log.info('Running proactive insights check');
       await runProactiveInsights();
+    });
+  }
+
+  // ============================================
+  // CALENDAR NOTIFICATIONS
+  // Morning digest at 8 AM + alerts for meetings starting in 1 hour
+  // ============================================
+  if (config.features.enableGoogleCalendar && config.features.enableCalendarNotifications) {
+    // Morning calendar digest at 8 AM
+    cron.schedule('0 8 * * *', async () => {
+      log.info('Running morning calendar digest');
+      await runMorningCalendarDigest();
+    });
+
+    // Check for upcoming meetings every 30 minutes
+    cron.schedule('*/30 * * * *', async () => {
+      log.info('Checking for upcoming meetings');
+      await runUpcomingMeetingAlerts();
     });
   }
 
@@ -259,5 +284,104 @@ export async function triggerWeeklyRetro(channelId: string): Promise<void> {
       text: formattedRetro,
       mrkdwn: true,
     });
+  }
+}
+
+// ============================================
+// CALENDAR NOTIFICATIONS
+// ============================================
+
+async function runMorningCalendarDigest(): Promise<void> {
+  if (!slackClient) {
+    log.warn('Slack client not initialized');
+    return;
+  }
+
+  const channels = await prisma.channel.findMany({
+    where: {
+      clientName: { not: null },
+      mode: { in: ['NORMAL', 'PROACTIVE'] },
+    },
+  });
+
+  for (const channel of channels) {
+    try {
+      const todaysEvents = await getTodaysEventsForChannel(channel.id);
+
+      if (todaysEvents.length > 0) {
+        const digest = formatDailyCalendarDigest(todaysEvents);
+
+        await slackClient.chat.postMessage({
+          channel: channel.slackChannelId,
+          text: digest,
+          mrkdwn: true,
+        });
+
+        log.info(
+          { channelId: channel.id, eventCount: todaysEvents.length },
+          'Posted morning calendar digest'
+        );
+      }
+    } catch (error) {
+      log.error({ error, channelId: channel.id }, 'Failed to post calendar digest');
+    }
+  }
+}
+
+// Track which meetings we've already alerted about
+const alertedMeetings = new Set<string>();
+
+async function runUpcomingMeetingAlerts(): Promise<void> {
+  if (!slackClient) {
+    log.warn('Slack client not initialized');
+    return;
+  }
+
+  try {
+    // Get events for the next 2 hours
+    const events = await getUpcomingEvents('primary', 1);
+    const now = new Date();
+    const oneHourFromNow = addHours(now, 1);
+
+    // Match events to channels
+    const channelEvents = await matchEventsToChannels(events);
+
+    for (const { channelSlackId, event } of channelEvents) {
+      // Only alert for meetings starting in the next hour
+      if (isBefore(event.start, oneHourFromNow) && isBefore(now, event.start)) {
+        const alertKey = `${channelSlackId}-${event.id}`;
+
+        // Don't alert twice
+        if (alertedMeetings.has(alertKey)) {
+          continue;
+        }
+
+        alertedMeetings.add(alertKey);
+
+        // Clean up old alerts (keep set from growing forever)
+        if (alertedMeetings.size > 1000) {
+          const iterator = alertedMeetings.values();
+          for (let i = 0; i < 500; i++) {
+            const val = iterator.next().value;
+            if (val) alertedMeetings.delete(val);
+          }
+        }
+
+        const notification = formatEventNotification(event);
+
+        await slackClient.chat.postMessage({
+          channel: channelSlackId,
+          text: `:bell: *Meeting starting soon*\n\n${notification}`,
+          mrkdwn: true,
+        });
+
+        log.info(
+          { channelId: channelSlackId, eventId: event.id, summary: event.summary },
+          'Posted meeting alert'
+        );
+      }
+    }
+  } catch (error) {
+    log.error({ error }, 'Failed to run upcoming meeting alerts');
   }
 }
