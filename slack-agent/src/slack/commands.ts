@@ -1,5 +1,4 @@
-import { App, SlashCommand, AckFn, RespondFn } from '@slack/bolt';
-import { WebClient } from '@slack/web-api';
+import { App, RespondFn } from '@slack/bolt';
 import { logger, createChildLogger } from '../utils/logger.js';
 import { prisma } from '../utils/db.js';
 import { AgentMode, MemoryType } from '@prisma/client';
@@ -7,19 +6,19 @@ import { buildMasterSystemPrompt } from '../claude/prompts.js';
 
 const log = createChildLogger({ module: 'slack-commands' });
 
-interface SlackCommandContext {
-  command: SlashCommand;
-  ack: AckFn<string>;
-  respond: RespondFn;
-  client: WebClient;
-}
+// Use a generic type for the Slack client to avoid version mismatch between Bolt and web-api
+type SlackClient = {
+  conversations: {
+    info: (params: { channel: string }) => Promise<{ channel?: { name?: string; is_private?: boolean } }>;
+  };
+};
 
 export function registerSlashCommands(app: App): void {
   // ============================================
   // /agent COMMAND
   // ============================================
 
-  app.command('/agent', async ({ command, ack, respond, client }: SlackCommandContext) => {
+  app.command('/agent', async ({ command, ack, respond, client }) => {
     await ack();
 
     const channelId = command.channel_id;
@@ -32,7 +31,7 @@ export function registerSlashCommands(app: App): void {
     try {
       switch (subcommand) {
         case 'setup':
-          await handleSetup(channelId, args.slice(1), respond, client);
+          await handleSetup(channelId, args.slice(1), respond, client as unknown as SlackClient);
           break;
 
         case 'mode':
@@ -84,7 +83,7 @@ async function handleSetup(
   channelId: string,
   args: string[],
   respond: RespondFn,
-  client: WebClient
+  client: SlackClient
 ): Promise<void> {
   // Check if channel exists
   let channel = await prisma.channel.findUnique({

@@ -144,7 +144,7 @@ export async function generateDailySummary(
         channelId: channel.id,
         type: SummaryType.DAILY,
         period,
-        content: summary as unknown as Record<string, unknown>,
+        content: JSON.parse(JSON.stringify(summary)),
         messageCount: messages.length,
         decisions: summary.decisions,
         actionItems: summary.actionItems.map((a) => a.task),
@@ -311,7 +311,7 @@ export async function generateWeeklyRetro(
         channelId: channel.id,
         type: SummaryType.WEEKLY,
         period,
-        content: retro as unknown as Record<string, unknown>,
+        content: JSON.parse(JSON.stringify(retro)),
         messageCount: feedbackSignals.responseCount,
       },
     });

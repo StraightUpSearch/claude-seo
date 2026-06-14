@@ -1,4 +1,5 @@
 import { App, LogLevel } from '@slack/bolt';
+import { WebClient } from '@slack/web-api';
 import { config } from './config.js';
 import { logger } from './utils/logger.js';
 import { connectDatabase, disconnectDatabase } from './utils/db.js';
@@ -34,7 +35,9 @@ async function main(): Promise<void> {
   registerSlashCommands(app);
 
   // Initialize scheduler with Slack client
-  initializeScheduler(app.client);
+  // Create a new WebClient instance to avoid type mismatch with Bolt's internal client
+  const webClient = new WebClient(config.slack.botToken);
+  initializeScheduler(webClient);
 
   // Initialize Google Drive if enabled
   if (config.features.enableGoogleDrive) {

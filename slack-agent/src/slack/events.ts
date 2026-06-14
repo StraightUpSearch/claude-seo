@@ -20,7 +20,8 @@ function dedupeEvent(eventId: string): boolean {
   if (processedEvents.size > MAX_PROCESSED_EVENTS) {
     const iterator = processedEvents.values();
     for (let i = 0; i < 1000; i++) {
-      processedEvents.delete(iterator.next().value);
+      const val = iterator.next().value;
+      if (val) processedEvents.delete(val);
     }
   }
 
@@ -102,7 +103,7 @@ export function registerEventHandlers(app: App): void {
           userId,
           userName,
           text,
-          rawJson: messageEvent as unknown as Record<string, unknown>,
+          rawJson: JSON.parse(JSON.stringify(messageEvent)),
           isHighSignal: classification.isHighSignal,
           signalType: classification.signalType,
         },
@@ -134,9 +135,10 @@ export function registerEventHandlers(app: App): void {
     }
 
     const channelId = event.channel;
-    const userId = event.user;
-    const text = event.text;
-    const threadTs = event.thread_ts || event.ts;
+    const userId = event.user ?? 'unknown';
+    const text = event.text || '';
+    // event.ts is always present for app_mention events
+    const threadTs = (event.thread_ts ?? event.ts) as string;
 
     log.info({ channelId, userId }, 'Processing app mention');
 

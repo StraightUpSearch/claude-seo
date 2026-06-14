@@ -58,7 +58,7 @@ async function withRetry<T>(
       const isRetryable =
         isRateLimit ||
         error instanceof Anthropic.APIConnectionError ||
-        (error instanceof Anthropic.APIStatusError && error.status >= 500);
+        (error instanceof Error && 'status' in error && (error as { status: number }).status >= 500);
 
       if (!isRetryable || attempt === maxRetries) {
         throw error;
